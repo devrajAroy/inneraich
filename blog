@@ -1,0 +1,707 @@
+import { useState, useEffect, useRef } from "react";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+// ─── Firebase config ──────────────────────────────────────────────────────────
+const firebaseConfig = {
+  apiKey: "AIzaSyAoSyZDgBNHoVu8y0QQvr1avDNvusE3_8Q",
+  authDomain: "inneraich.firebaseapp.com",
+  projectId: "inneraich",
+  storageBucket: "inneraich.firebasestorage.app",
+  messagingSenderId: "317355380839",
+  appId: "1:317355380839:web:a9050b55bbd904842e84c2",
+};
+const firebaseApp = initializeApp(firebaseConfig);
+const db = getFirestore(firebaseApp);
+const SITE_DOC = doc(db, "site", "data");
+
+// ─── Initial data (used only on first ever load) ──────────────────────────────
+const INITIAL_DATA = {
+  profile: {
+    name: "My Journey",
+    tagline: "Mathematics · Knowledge · Growth",
+    intro: `Hey!\n\nWelcome to my page.\n\nI'm currently an undergraduate Mathematics student with big ambitions for my life and career. I have interests that go far beyond mathematics — history, science, politics, religion, research, books, technology, philosophy, and understanding life itself.\n\nI genuinely believe that learning across many fields can shape the way we think, grow, and succeed.\n\nFor years, I've wasted time, delayed things, and watched opportunities pass by. I'm tired of that version of myself.\n\nSo from today — Wednesday 13th May 2026 — I'm challenging myself to change my life.`,
+    startDate: "13th May 2026",
+  },
+  goals: {
+    fiveYears: ["Complete my Bachelor's degree","Complete my first Master's degree","Build a stable career","Own my first house"],
+    sevenYears: ["Retire my parents"],
+    tenYears: ["Reach £1 million in savings","Complete my second Master's degree","Achieve the dream job I've always wanted"],
+    closing: `I won't reveal that dream job yet.\n\nPart of me believes that if I say everything out loud too early, it may never happen. And of course, social media comes with judgment.\n\nSo instead of talking endlessly about my future, I'll show you through my actions.\n\nThis page will document my journey — the progress, failures, lessons, research, discipline, and growth along the way.\n\nMy dreams don't end in 10 years — that's only the foundation.\n\nThis is just the beginning.\n\nGood luck to me!`,
+  },
+  numericPasscode: "202605",
+  topics: [
+    { id: 1, title: "Indian & World History",        emoji: "🏛️", description: "Exploring civilisations, empires, and the stories that shaped humanity.", locked: false, posts: [] },
+    { id: 2, title: "Economics & India's Future",    emoji: "📈", description: "Analysing economic trends, growth, and what lies ahead for India on the world stage.", locked: false, posts: [] },
+    { id: 3, title: "Technology & AI",               emoji: "🤖", description: "The machines we're building and the world they're creating.", locked: false, posts: [] },
+    { id: 4, title: "Law in the UK & India",         emoji: "⚖️", description: "Understanding legal systems, rights, and how law shapes society.", locked: false, posts: [] },
+    { id: 5, title: "Dharma, Karma & Philosophy",    emoji: "🕉️", description: "Ancient wisdom and philosophical frameworks for living well.", locked: false, posts: [] },
+    { id: 6, title: "Politics & Political Ideologies",emoji: "🗳️", description: "Power, governance, and the ideas that move nations.", locked: false, posts: [] },
+    { id: 7, title: "Business & Niche Skills",       emoji: "💡", description: "Ideas, strategies, and the skills that create leverage in the modern world.", locked: false, posts: [] },
+    { id: 8, title: "Human Behaviour & Society",     emoji: "🧠", description: "Why people do what they do — psychology, power, and social dynamics.", locked: false, posts: [] },
+    { id: 9, title: "Ecosystems & Nature Research",  emoji: "🌿", description: "Insects, ecosystems, and the remarkable complexity of the natural world.", locked: false, posts: [] },
+    { id: 10, title: "Astrology, Culture & Belief",  emoji: "✨", description: "The systems of meaning humans have built across cultures and time.", locked: false, posts: [] },
+  ],
+};
+
+const ADMIN_PASS = "journey2026";
+
+// ─── Icons ────────────────────────────────────────────────────────────────────
+const Icon = ({ name, size = 18 }) => {
+  const icons = {
+    plus:   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+    edit:   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
+    trash:  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>,
+    close:  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
+    back:   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"/></svg>,
+    lock:   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>,
+    unlock: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>,
+    image:  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>,
+    check:  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"/></svg>,
+    del:    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>,
+    sync:   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>,
+  };
+  return icons[name] || null;
+};
+
+// ─── Modal ────────────────────────────────────────────────────────────────────
+function Modal({ title, onClose, children, maxWidth = "560px" }) {
+  return (
+    <div style={{ position:"fixed", inset:0, zIndex:1000, background:"rgba(10,10,10,0.88)", backdropFilter:"blur(8px)", display:"flex", alignItems:"center", justifyContent:"center", padding:"20px" }}>
+      <div style={{ background:"#0f0f0f", border:"1px solid #2a2a2a", borderRadius:"20px", width:"100%", maxWidth, maxHeight:"88vh", overflowY:"auto", boxShadow:"0 40px 80px rgba(0,0,0,0.7)" }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"24px 28px 0" }}>
+          <h3 style={{ margin:0, fontFamily:"'Playfair Display',serif", fontSize:"1.3rem", color:"#f0ece4" }}>{title}</h3>
+          <button onClick={onClose} style={{ background:"none", border:"none", color:"#666", cursor:"pointer", padding:"4px" }}><Icon name="close" /></button>
+        </div>
+        <div style={{ padding:"20px 28px 28px" }}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Styles ───────────────────────────────────────────────────────────────────
+const inputStyle = { width:"100%", background:"#1a1a1a", border:"1px solid #2a2a2a", borderRadius:"8px", color:"#f0ece4", padding:"10px 14px", fontSize:"0.9rem", fontFamily:"inherit", boxSizing:"border-box", outline:"none", marginBottom:"14px" };
+const textareaStyle = { ...inputStyle, minHeight:"100px", resize:"vertical" };
+const btnPrimary = { background:"#c9a84c", color:"#0a0a0a", border:"none", borderRadius:"8px", padding:"10px 22px", fontWeight:"700", fontSize:"0.85rem", cursor:"pointer", letterSpacing:"0.05em", fontFamily:"inherit" };
+const btnSecondary = { background:"transparent", color:"#888", border:"1px solid #2a2a2a", borderRadius:"8px", padding:"10px 22px", fontSize:"0.85rem", cursor:"pointer", fontFamily:"inherit" };
+
+// ─── Passcode pad ─────────────────────────────────────────────────────────────
+function PasscodePad({ onSuccess, onCancel, title, emoji, passcode }) {
+  const [code, setCode] = useState("");
+  const [shake, setShake] = useState(false);
+  const [dots, setDots] = useState([false,false,false,false,false,false]);
+
+  const press = (digit) => {
+    if (code.length >= 6) return;
+    const next = code + digit;
+    setCode(next);
+    const d = [...dots]; d[next.length - 1] = true; setDots(d);
+    if (next.length === 6) {
+      setTimeout(() => {
+        if (next === passcode) { onSuccess(); }
+        else {
+          setShake(true);
+          setTimeout(() => { setShake(false); setCode(""); setDots([false,false,false,false,false,false]); }, 600);
+        }
+      }, 80);
+    }
+  };
+
+  const del = () => {
+    if (!code.length) return;
+    const next = code.slice(0,-1);
+    setCode(next);
+    const d = [...dots]; d[next.length] = false; setDots(d);
+  };
+
+  return (
+    <div style={{ position:"fixed", inset:0, zIndex:1100, background:"rgba(8,8,8,0.97)", backdropFilter:"blur(16px)", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", padding:"40px 20px" }}>
+      <button onClick={onCancel} style={{ position:"absolute", top:"24px", left:"24px", background:"none", border:"none", color:"#666", cursor:"pointer", display:"flex", alignItems:"center", gap:"6px", fontSize:"0.85rem", fontFamily:"inherit" }}>
+        <Icon name="back" size={14} /> Back
+      </button>
+      <div style={{ fontSize:"3rem", marginBottom:"12px" }}>{emoji || "🔒"}</div>
+      <h2 style={{ fontFamily:"'Playfair Display',serif", fontSize:"1.4rem", color:"#f0ece4", margin:"0 0 6px", textAlign:"center" }}>{title}</h2>
+      <p style={{ color:"#555", fontSize:"0.82rem", marginBottom:"36px", textAlign:"center", maxWidth:"260px" }}>This topic is private. Enter your 6-digit code to continue.</p>
+      <div style={{ display:"flex", gap:"16px", marginBottom:"44px", transition:"transform 0.1s", transform: shake ? "translateX(8px)" : "none" }}>
+        {dots.map((filled, i) => (
+          <div key={i} style={{ width:"13px", height:"13px", borderRadius:"50%", background: filled ? "#c9a84c" : "transparent", border:`2px solid ${filled ? "#c9a84c" : "#444"}`, transition:"all 0.15s" }} />
+        ))}
+      </div>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(3, 72px)", gap:"14px" }}>
+        {["1","2","3","4","5","6","7","8","9","","0","⌫"].map((key, i) => {
+          if (key === "") return <div key={i} />;
+          const isBk = key === "⌫";
+          return (
+            <button key={i} onClick={() => isBk ? del() : press(key)}
+              style={{ width:"72px", height:"72px", borderRadius:"50%", background: isBk ? "transparent" : "#1c1c1c", border: isBk ? "none" : "1px solid #2a2a2a", color: isBk ? "#888" : "#f0ece4", fontSize: isBk ? "1rem" : "1.5rem", fontFamily:"inherit", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", transition:"background 0.1s" }}
+              onMouseEnter={e => { if (!isBk) e.currentTarget.style.background = "#2a2a2a"; }}
+              onMouseLeave={e => { if (!isBk) e.currentTarget.style.background = "#1c1c1c"; }}>
+              {isBk ? <Icon name="del" size={20} /> : key}
+            </button>
+          );
+        })}
+      </div>
+      <p style={{ marginTop:"32px", color:"#333", fontSize:"0.72rem", fontFamily:"'DM Mono',monospace", letterSpacing:"0.08em" }}>ENTER 6-DIGIT CODE</p>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+export default function App() {
+  const [data, setData] = useState(null);        // null = loading
+  const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState(""); // "" | "saved" | "error"
+  const [view, setView] = useState("home");
+  const [activeTopic, setActiveTopic] = useState(null);
+  const [activePost, setActivePost] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [modal, setModal] = useState(null);
+  const [loginInput, setLoginInput] = useState("");
+  const [loginError, setLoginError] = useState(false);
+  const [formData, setFormData] = useState({});
+  const [passcodeTopic, setPasscodeTopic] = useState(null);
+  const fileRef = useRef();
+  const saveTimeout = useRef(null);
+
+  // ── Load from Firestore + live listener ──
+  useEffect(() => {
+    // First load
+    getDoc(SITE_DOC).then(snap => {
+      if (snap.exists()) {
+        setData(snap.data());
+      } else {
+        // First time ever — seed the database
+        setDoc(SITE_DOC, INITIAL_DATA).then(() => setData(INITIAL_DATA));
+      }
+    }).catch(() => setData(INITIAL_DATA));
+
+    // Real-time listener — updates UI instantly on any device
+    const unsub = onSnapshot(SITE_DOC, (snap) => {
+      if (snap.exists()) setData(snap.data());
+    });
+    return () => unsub();
+  }, []);
+
+  // ── Push to Firestore ──
+  const pushToFirestore = async (newData) => {
+    setSaving(true);
+    setSaveStatus("");
+    try {
+      await setDoc(SITE_DOC, newData);
+      setSaveStatus("saved");
+    } catch {
+      setSaveStatus("error");
+    } finally {
+      setSaving(false);
+      clearTimeout(saveTimeout.current);
+      saveTimeout.current = setTimeout(() => setSaveStatus(""), 3000);
+    }
+  };
+
+  // ── Update helper — merges locally + pushes to cloud ──
+  const update = (fn) => {
+    setData(prev => {
+      const next = JSON.parse(JSON.stringify(prev));
+      fn(next);
+      pushToFirestore(next);
+      return next;
+    });
+  };
+
+  const openTopic = (topic) => { setActiveTopic(topic); setActivePost(null); setView("topic"); };
+  const openPost  = (post)  => { setActivePost(post); setView("post"); };
+
+  const tryLogin = () => {
+    if (loginInput === ADMIN_PASS) { setIsAdmin(true); setModal(null); setLoginInput(""); setLoginError(false); }
+    else { setLoginError(true); }
+  };
+
+  const toBase64 = (file) => new Promise((res, rej) => {
+    const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file);
+  });
+
+  const handleTopicClick = (topic) => {
+    if (topic.locked && !isAdmin) setPasscodeTopic(topic);
+    else openTopic(topic);
+  };
+
+  const toggleLock = (id) => update(d => { const t = d.topics.find(t => t.id === id); if (t) t.locked = !t.locked; });
+
+  const saveTopic = async () => {
+    const { id, title, emoji, description, imageFile, imagePreview, locked } = formData;
+    let img = imagePreview || null;
+    if (imageFile) img = await toBase64(imageFile);
+    if (id) {
+      update(d => { const t = d.topics.find(t => t.id === id); if (t) { t.title=title; t.emoji=emoji; t.description=description; t.locked=!!locked; if(img) t.image=img; } });
+    } else {
+      update(d => { d.topics.push({ id:Date.now(), title, emoji:emoji||"📌", description, locked:!!locked, image:img||null, posts:[] }); });
+    }
+    setModal(null);
+  };
+
+  const deleteTopic = (id) => {
+    update(d => { d.topics = d.topics.filter(t => t.id !== id); });
+    if (activeTopic?.id === id) { setView("home"); setActiveTopic(null); }
+  };
+
+  const savePost = async () => {
+    const { topicId, postId, title, body, imageFile, imagePreview, date } = formData;
+    let img = imagePreview || null;
+    if (imageFile) img = await toBase64(imageFile);
+    if (postId) {
+      update(d => { const t=d.topics.find(t=>t.id===topicId); if(t){ const p=t.posts.find(p=>p.id===postId); if(p){ p.title=title; p.body=body; if(img) p.image=img; p.date=date; } } });
+      setActivePost(prev => ({ ...prev, title, body, image: img||prev?.image, date }));
+    } else {
+      const newPost = { id:Date.now(), title, body, image:img, date:date||new Date().toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"}) };
+      update(d => { const t=d.topics.find(t=>t.id===topicId); if(t) t.posts.push(newPost); });
+    }
+    setModal(null);
+  };
+
+  const deletePost = (topicId, postId) => {
+    update(d => { const t=d.topics.find(t=>t.id===topicId); if(t) t.posts=t.posts.filter(p=>p.id!==postId); });
+    setView("topic"); setActivePost(null);
+  };
+
+  const saveProfile = () => {
+    update(d => { d.profile.tagline=formData.tagline??d.profile.tagline; d.profile.intro=formData.intro??d.profile.intro; d.profile.startDate=formData.startDate??d.profile.startDate; });
+    setModal(null);
+  };
+
+  const saveGoals = () => {
+    update(d => {
+      d.goals.fiveYears  = (formData.fiveYears||"").split("\n").map(s=>s.trim()).filter(Boolean);
+      d.goals.sevenYears = (formData.sevenYears||"").split("\n").map(s=>s.trim()).filter(Boolean);
+      d.goals.tenYears   = (formData.tenYears||"").split("\n").map(s=>s.trim()).filter(Boolean);
+      d.goals.closing    = formData.closing ?? d.goals.closing;
+    });
+    setModal(null);
+  };
+
+  const savePasscode = () => {
+    const code = (formData.newPasscode||"").replace(/\D/g,"");
+    if (code.length !== 6) return;
+    update(d => { d.numericPasscode = code; });
+    setModal(null);
+  };
+
+  const ImagePicker = () => (
+    <div style={{ marginBottom:"14px" }}>
+      <div style={{ display:"flex", alignItems:"center", gap:"10px" }}>
+        <button type="button" onClick={() => fileRef.current.click()}
+          style={{ ...btnSecondary, display:"flex", alignItems:"center", gap:"6px", fontSize:"0.8rem", padding:"8px 14px" }}>
+          <Icon name="image" size={15} /> Choose Image
+        </button>
+        {formData.imagePreview && <img src={formData.imagePreview} alt="" style={{ height:"40px", width:"60px", objectFit:"cover", borderRadius:"6px" }} />}
+        {formData.imageFile && <span style={{ color:"#888", fontSize:"0.75rem" }}>{formData.imageFile.name}</span>}
+      </div>
+      <input ref={fileRef} type="file" accept="image/*" style={{ display:"none" }}
+        onChange={async (e) => {
+          const f=e.target.files[0]; if(!f) return;
+          const preview=await toBase64(f);
+          setFormData(prev=>({...prev, imageFile:f, imagePreview:preview}));
+        }} />
+    </div>
+  );
+
+  // ── Loading screen ──
+  if (!data) return (
+    <div style={{ minHeight:"100vh", background:"#080808", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", color:"#444", fontFamily:"'DM Mono',monospace", fontSize:"0.75rem", letterSpacing:"0.15em" }}>
+      <div style={{ fontSize:"2rem", marginBottom:"16px", animation:"spin 1.5s linear infinite" }}>⟳</div>
+      LOADING
+      <style>{`@keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }`}</style>
+    </div>
+  );
+
+  const currentTopicFull = data.topics.find(t => t.id === activeTopic?.id);
+  const numericPasscode = data.numericPasscode || "202605";
+
+  // ── Save status indicator ──
+  const SaveBadge = () => saveStatus ? (
+    <span style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.65rem", letterSpacing:"0.08em", color: saveStatus==="saved" ? "#5a9" : "#e55", display:"flex", alignItems:"center", gap:"4px" }}>
+      {saveStatus==="saved" ? <><Icon name="check" size={11}/> Saved</> : "Error saving"}
+    </span>
+  ) : saving ? (
+    <span style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.65rem", letterSpacing:"0.08em", color:"#555", display:"flex", alignItems:"center", gap:"4px" }}>
+      <Icon name="sync" size={11}/> Saving…
+    </span>
+  ) : null;
+
+  return (
+    <div style={{ minHeight:"100vh", background:"#080808", color:"#f0ece4", fontFamily:"'EB Garamond',Georgia,serif" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=DM+Mono:wght@400;500&display=swap');
+        * { box-sizing:border-box; }
+        ::-webkit-scrollbar { width:6px; }
+        ::-webkit-scrollbar-track { background:#0a0a0a; }
+        ::-webkit-scrollbar-thumb { background:#2a2a2a; border-radius:3px; }
+        .topic-card:hover { border-color:#c9a84c !important; transform:translateY(-2px); }
+        .topic-card-locked:hover { border-color:#555 !important; transform:translateY(-2px); }
+        .post-item:hover { background:#161616 !important; }
+        .nav-btn:hover { color:#c9a84c !important; }
+        .admin-action:hover { opacity:1 !important; }
+      `}</style>
+
+      {/* Passcode overlay */}
+      {passcodeTopic && (
+        <PasscodePad emoji={passcodeTopic.emoji} title={passcodeTopic.title} passcode={numericPasscode}
+          onSuccess={() => { setIsAdmin(true); openTopic(passcodeTopic); setPasscodeTopic(null); }}
+          onCancel={() => setPasscodeTopic(null)} />
+      )}
+
+      {/* NAV */}
+      <nav style={{ position:"sticky", top:0, zIndex:100, background:"rgba(8,8,8,0.95)", backdropFilter:"blur(12px)", borderBottom:"1px solid #1e1e1e", display:"flex", alignItems:"center", justifyContent:"space-between", padding:"0 32px", height:"58px" }}>
+        <button onClick={() => setView("home")} className="nav-btn"
+          style={{ background:"none", border:"none", color:"#f0ece4", cursor:"pointer", fontFamily:"'Playfair Display',serif", fontSize:"1.1rem", fontWeight:"700", letterSpacing:"0.02em", display:"flex", alignItems:"center", gap:"8px", transition:"color 0.2s" }}>
+          {(view==="topic"||view==="post") && <Icon name="back" size={16} />}
+          My Journey
+        </button>
+        <div style={{ display:"flex", alignItems:"center", gap:"14px" }}>
+          <SaveBadge />
+          {!isAdmin && (
+            <button className="nav-btn" onClick={() => setModal("login")}
+              style={{ background:"none", border:"none", color:"#444", cursor:"pointer", display:"flex", alignItems:"center", gap:"6px", fontSize:"0.8rem", transition:"color 0.2s" }}>
+              <Icon name="lock" size={14}/> Admin
+            </button>
+          )}
+          {isAdmin && (
+            <div style={{ display:"flex", alignItems:"center", gap:"12px" }}>
+              <button className="nav-btn" onClick={() => { setFormData({ newPasscode:"" }); setModal("editPasscode"); }}
+                style={{ background:"none", border:"none", color:"#555", cursor:"pointer", fontSize:"0.75rem", transition:"color 0.2s", fontFamily:"inherit" }}>Change Code</button>
+              <span style={{ color:"#c9a84c", fontSize:"0.75rem", fontFamily:"'DM Mono',monospace" }}>● ADMIN</span>
+              <button className="nav-btn" onClick={() => setIsAdmin(false)}
+                style={{ background:"none", border:"none", color:"#444", cursor:"pointer", fontSize:"0.75rem", transition:"color 0.2s", fontFamily:"inherit" }}>logout</button>
+            </div>
+          )}
+        </div>
+      </nav>
+
+      {/* ══ HOME ══════════════════════════════════════════════════════════════ */}
+      {view==="home" && (
+        <div style={{ maxWidth:"900px", margin:"0 auto", padding:"0 24px 80px" }}>
+
+          {/* Hero */}
+          <header style={{ padding:"72px 0 48px", borderBottom:"1px solid #1e1e1e" }}>
+            <div style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.7rem", color:"#c9a84c", letterSpacing:"0.18em", marginBottom:"20px", textTransform:"uppercase" }}>
+              Started {data.profile.startDate}
+            </div>
+            <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:"clamp(2.8rem,7vw,5rem)", fontWeight:"900", lineHeight:"1.05", margin:"0 0 20px", color:"#f0ece4" }}>
+              The Journey<br/><em style={{ fontStyle:"italic", color:"#c9a84c" }}>Begins.</em>
+            </h1>
+            <p style={{ fontSize:"1.05rem", color:"#888", lineHeight:"1.7", maxWidth:"580px", margin:0 }}>{data.profile.tagline}</p>
+          </header>
+
+          {/* About */}
+          <section style={{ padding:"48px 0", borderBottom:"1px solid #1e1e1e" }}>
+            {isAdmin && (
+              <div style={{ display:"flex", justifyContent:"flex-end", marginBottom:"16px" }}>
+                <button className="admin-action" onClick={() => { setFormData({ tagline:data.profile.tagline, intro:data.profile.intro, startDate:data.profile.startDate }); setModal("editProfile"); }}
+                  style={{ background:"#1a1a1a", border:"1px solid #2a2a2a", borderRadius:"6px", color:"#c9a84c", cursor:"pointer", padding:"6px 12px", opacity:0.7, transition:"opacity 0.2s", display:"flex", alignItems:"center", gap:"6px", fontSize:"0.78rem" }}>
+                  <Icon name="edit" size={13}/> Edit Description
+                </button>
+              </div>
+            )}
+            {data.profile.intro.split("\n\n").map((para,i) => para.trim() && (
+              <p key={i} style={{ fontSize:"1rem", lineHeight:"1.85", color: i===0 ? "#f0ece4" : "#a89f94", marginBottom:"18px" }}>{para}</p>
+            ))}
+          </section>
+
+          {/* Goals */}
+          <section style={{ padding:"48px 0", borderBottom:"1px solid #1e1e1e" }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"32px" }}>
+              <h2 style={{ fontFamily:"'Playfair Display',serif", fontSize:"1.6rem", margin:0, color:"#f0ece4" }}>The Roadmap</h2>
+              {isAdmin && (
+                <button className="admin-action" onClick={() => { setFormData({ fiveYears:data.goals.fiveYears.join("\n"), sevenYears:data.goals.sevenYears.join("\n"), tenYears:data.goals.tenYears.join("\n"), closing:data.goals.closing }); setModal("editGoals"); }}
+                  style={{ background:"#1a1a1a", border:"1px solid #2a2a2a", borderRadius:"6px", color:"#c9a84c", cursor:"pointer", padding:"6px 12px", opacity:0.7, transition:"opacity 0.2s", display:"flex", alignItems:"center", gap:"6px", fontSize:"0.78rem" }}>
+                  <Icon name="edit" size={13}/> Edit Roadmap
+                </button>
+              )}
+            </div>
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))", gap:"20px", marginBottom:"36px" }}>
+              {[{label:"5 Years",items:data.goals.fiveYears},{label:"7 Years",items:data.goals.sevenYears},{label:"10 Years",items:data.goals.tenYears}].map(({label,items}) => (
+                <div key={label} style={{ background:"#0f0f0f", border:"1px solid #1e1e1e", borderRadius:"12px", padding:"22px" }}>
+                  <div style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.65rem", color:"#c9a84c", letterSpacing:"0.15em", marginBottom:"14px", textTransform:"uppercase" }}>{label}</div>
+                  {items.map((item,i) => (
+                    <div key={i} style={{ display:"flex", gap:"10px", marginBottom:"10px", alignItems:"flex-start" }}>
+                      <span style={{ color:"#c9a84c", marginTop:"2px", flexShrink:0 }}>›</span>
+                      <span style={{ fontSize:"0.88rem", lineHeight:"1.5", color:"#c8c0b4" }}>{item}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+            {data.goals.closing.split("\n\n").map((para,i,arr) => para.trim() && (
+              <p key={i} style={{ fontSize:"0.95rem", lineHeight:"1.85", color:"#888", marginBottom:"14px", fontStyle: i===arr.length-1 ? "italic" : "normal" }}>{para}</p>
+            ))}
+          </section>
+
+          {/* Topics */}
+          <section style={{ padding:"48px 0" }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:"32px" }}>
+              <h2 style={{ fontFamily:"'Playfair Display',serif", fontSize:"1.6rem", margin:0, color:"#f0ece4" }}>Research Topics</h2>
+              {isAdmin && (
+                <button onClick={() => { setFormData({ emoji:"📌", locked:false }); setModal("addTopic"); }}
+                  style={{ ...btnPrimary, display:"flex", alignItems:"center", gap:"6px", fontSize:"0.8rem" }}>
+                  <Icon name="plus" size={14}/> New Topic
+                </button>
+              )}
+            </div>
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))", gap:"16px" }}>
+              {data.topics.map(topic => {
+                const isLocked = topic.locked && !isAdmin;
+                return (
+                  <div key={topic.id} className={isLocked ? "topic-card-locked" : "topic-card"}
+                    style={{ background:"#0f0f0f", border:`1px solid ${isLocked?"#222":"#1e1e1e"}`, borderRadius:"14px", overflow:"hidden", cursor:"pointer", transition:"all 0.2s", position:"relative", opacity:isLocked?0.85:1 }}>
+                    {topic.image && (
+                      <div style={{ height:"120px", overflow:"hidden", position:"relative" }}>
+                        <img src={topic.image} alt={topic.title} style={{ width:"100%", height:"100%", objectFit:"cover", filter:isLocked?"brightness(0.3) blur(2px)":"brightness(0.6)" }} />
+                        {isLocked && <div style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center" }}><Icon name="lock" size={28}/></div>}
+                      </div>
+                    )}
+                    <div style={{ padding:"20px" }} onClick={() => handleTopicClick(topic)}>
+                      <div style={{ fontSize:"1.8rem", marginBottom:"10px", filter:isLocked?"grayscale(0.6)":"none" }}>{topic.emoji}</div>
+                      <div style={{ display:"flex", alignItems:"center", gap:"8px", marginBottom:"8px" }}>
+                        <h3 style={{ fontFamily:"'Playfair Display',serif", fontSize:"1rem", fontWeight:"700", margin:0, color:isLocked?"#888":"#f0ece4" }}>{topic.title}</h3>
+                        {topic.locked && <Icon name="lock" size={12}/>}
+                      </div>
+                      <p style={{ fontSize:"0.82rem", color:"#555", lineHeight:"1.5", margin:"0 0 12px" }}>{topic.description}</p>
+                      <div style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.65rem", color:isLocked?"#333":"#444", letterSpacing:"0.1em" }}>
+                        {isLocked ? "Private · Enter code to access" : `${topic.posts?.length||0} ${topic.posts?.length===1?"entry":"entries"}`}
+                      </div>
+                    </div>
+                    {isAdmin && (
+                      <div style={{ position:"absolute", top:"10px", right:"10px", display:"flex", gap:"6px" }}>
+                        <button className="admin-action" onClick={(e)=>{e.stopPropagation();toggleLock(topic.id);}} title={topic.locked?"Unlock":"Lock"}
+                          style={{ background:"rgba(0,0,0,0.75)", border:`1px solid ${topic.locked?"#c9a84c44":"#333"}`, borderRadius:"6px", color:topic.locked?"#c9a84c":"#666", cursor:"pointer", padding:"5px", opacity:0.85, transition:"opacity 0.2s" }}>
+                          <Icon name={topic.locked?"lock":"unlock"} size={13}/>
+                        </button>
+                        <button className="admin-action" onClick={(e)=>{e.stopPropagation();setFormData({id:topic.id,title:topic.title,emoji:topic.emoji,description:topic.description,imagePreview:topic.image,locked:topic.locked});setModal("editTopic");}}
+                          style={{ background:"rgba(0,0,0,0.75)", border:"1px solid #333", borderRadius:"6px", color:"#c9a84c", cursor:"pointer", padding:"5px", opacity:0.7, transition:"opacity 0.2s" }}>
+                          <Icon name="edit" size={13}/>
+                        </button>
+                        <button className="admin-action" onClick={(e)=>{e.stopPropagation();if(confirm(`Delete "${topic.title}"?`))deleteTopic(topic.id);}}
+                          style={{ background:"rgba(0,0,0,0.75)", border:"1px solid #333", borderRadius:"6px", color:"#e55", cursor:"pointer", padding:"5px", opacity:0.7, transition:"opacity 0.2s" }}>
+                          <Icon name="trash" size={13}/>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ══ TOPIC ══════════════════════════════════════════════════════════════ */}
+      {view==="topic" && currentTopicFull && (
+        <div style={{ maxWidth:"780px", margin:"0 auto", padding:"0 24px 80px" }}>
+          <header style={{ padding:"56px 0 36px", borderBottom:"1px solid #1e1e1e" }}>
+            <div style={{ display:"flex", alignItems:"center", gap:"12px", marginBottom:"12px" }}>
+              <div style={{ fontSize:"3rem" }}>{currentTopicFull.emoji}</div>
+              {currentTopicFull.locked && isAdmin && (
+                <span style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.65rem", color:"#c9a84c", background:"#1a1400", border:"1px solid #c9a84c44", borderRadius:"20px", padding:"3px 10px", letterSpacing:"0.1em" }}>PRIVATE</span>
+              )}
+            </div>
+            <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:"clamp(2rem,5vw,3rem)", fontWeight:"900", margin:"0 0 12px", color:"#f0ece4" }}>{currentTopicFull.title}</h1>
+            <p style={{ fontSize:"1rem", color:"#777", lineHeight:"1.6", margin:0 }}>{currentTopicFull.description}</p>
+          </header>
+          {isAdmin && (
+            <div style={{ padding:"24px 0 0" }}>
+              <button onClick={() => { setFormData({ topicId:currentTopicFull.id, date:new Date().toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"}) }); setModal("addPost"); }}
+                style={{ ...btnPrimary, display:"flex", alignItems:"center", gap:"6px", fontSize:"0.8rem" }}>
+                <Icon name="plus" size={14}/> New Entry
+              </button>
+            </div>
+          )}
+          <div style={{ marginTop:"36px" }}>
+            {(!currentTopicFull.posts||currentTopicFull.posts.length===0) ? (
+              <div style={{ textAlign:"center", padding:"60px 0", color:"#444" }}>
+                <div style={{ fontSize:"2rem", marginBottom:"12px" }}>📝</div>
+                <p style={{ fontSize:"0.9rem" }}>No entries yet. Research in progress.</p>
+              </div>
+            ) : currentTopicFull.posts.map((post,i) => (
+              <div key={post.id} className="post-item"
+                style={{ padding:"24px", borderRadius:"12px", cursor:"pointer", transition:"background 0.15s", borderBottom:i<currentTopicFull.posts.length-1?"1px solid #1a1a1a":"none" }}
+                onClick={() => { setActiveTopic(currentTopicFull); openPost(post); }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
+                  <div style={{ flex:1 }}>
+                    {post.image && <img src={post.image} alt={post.title} style={{ width:"100%", maxHeight:"180px", objectFit:"cover", borderRadius:"8px", marginBottom:"16px" }} />}
+                    <div style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.65rem", color:"#555", letterSpacing:"0.1em", marginBottom:"8px" }}>{post.date}</div>
+                    <h3 style={{ fontFamily:"'Playfair Display',serif", fontSize:"1.2rem", fontWeight:"700", margin:"0 0 8px", color:"#f0ece4" }}>{post.title}</h3>
+                    <p style={{ fontSize:"0.85rem", color:"#666", lineHeight:"1.6", margin:0 }}>
+                      {post.body?.split("\n")[0]?.slice(0,140)}{post.body?.length>140?"…":""}
+                    </p>
+                  </div>
+                  {isAdmin && (
+                    <div style={{ display:"flex", gap:"6px", marginLeft:"16px", flexShrink:0 }}>
+                      <button className="admin-action" onClick={(e)=>{e.stopPropagation();setFormData({topicId:currentTopicFull.id,postId:post.id,title:post.title,body:post.body,date:post.date,imagePreview:post.image});setModal("editPost");}}
+                        style={{ background:"#1a1a1a", border:"1px solid #2a2a2a", borderRadius:"6px", color:"#c9a84c", cursor:"pointer", padding:"6px", opacity:0.6, transition:"opacity 0.2s" }}>
+                        <Icon name="edit" size={13}/>
+                      </button>
+                      <button className="admin-action" onClick={(e)=>{e.stopPropagation();if(confirm(`Delete "${post.title}"?`))deletePost(currentTopicFull.id,post.id);}}
+                        style={{ background:"#1a1a1a", border:"1px solid #2a2a2a", borderRadius:"6px", color:"#e55", cursor:"pointer", padding:"6px", opacity:0.6, transition:"opacity 0.2s" }}>
+                        <Icon name="trash" size={13}/>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ══ POST ═══════════════════════════════════════════════════════════════ */}
+      {view==="post" && activePost && (
+        <div style={{ maxWidth:"720px", margin:"0 auto", padding:"0 24px 80px" }}>
+          <button onClick={() => setView("topic")}
+            style={{ background:"none", border:"none", color:"#666", cursor:"pointer", display:"flex", alignItems:"center", gap:"6px", fontSize:"0.85rem", padding:"32px 0 0", fontFamily:"inherit" }}>
+            <Icon name="back" size={14}/> Back to {currentTopicFull?.title}
+          </button>
+          {activePost.image && <img src={activePost.image} alt={activePost.title} style={{ width:"100%", maxHeight:"360px", objectFit:"cover", borderRadius:"14px", margin:"24px 0" }} />}
+          <header style={{ padding:"32px 0 24px", borderBottom:"1px solid #1e1e1e" }}>
+            <div style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.65rem", color:"#c9a84c", letterSpacing:"0.15em", marginBottom:"12px" }}>{activePost.date}</div>
+            <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:"clamp(1.8rem,4vw,2.8rem)", fontWeight:"900", margin:0, color:"#f0ece4", lineHeight:"1.15" }}>{activePost.title}</h1>
+          </header>
+          <div style={{ padding:"36px 0" }}>
+            {activePost.body?.split("\n\n").map((para,i) => para.trim() && (
+              <p key={i} style={{ fontSize:"1.05rem", lineHeight:"1.9", color:"#c8c0b4", marginBottom:"24px" }}>{para}</p>
+            ))}
+          </div>
+          {isAdmin && (
+            <div style={{ display:"flex", gap:"10px", paddingTop:"24px", borderTop:"1px solid #1e1e1e" }}>
+              <button onClick={() => { setFormData({ topicId:activeTopic?.id||currentTopicFull?.id, postId:activePost.id, title:activePost.title, body:activePost.body, date:activePost.date, imagePreview:activePost.image }); setModal("editPost"); }}
+                style={{ ...btnSecondary, display:"flex", alignItems:"center", gap:"6px", fontSize:"0.8rem" }}>
+                <Icon name="edit" size={14}/> Edit Entry
+              </button>
+              <button onClick={() => { if(confirm("Delete this entry?")) deletePost(activeTopic?.id||currentTopicFull?.id, activePost.id); }}
+                style={{ ...btnSecondary, color:"#e55", borderColor:"#3a1a1a", display:"flex", alignItems:"center", gap:"6px", fontSize:"0.8rem" }}>
+                <Icon name="trash" size={14}/> Delete
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ══ MODALS ══════════════════════════════════════════════════════════════ */}
+
+      {modal==="login" && (
+        <Modal title="Admin Login" onClose={() => { setModal(null); setLoginInput(""); setLoginError(false); }}>
+          <p style={{ fontSize:"0.85rem", color:"#666", marginBottom:"18px" }}>Enter your password to access the admin panel.</p>
+          <input type="password" placeholder="Password" value={loginInput}
+            onChange={e => { setLoginInput(e.target.value); setLoginError(false); }}
+            onKeyDown={e => e.key==="Enter" && tryLogin()}
+            style={{ ...inputStyle, borderColor:loginError?"#e55":"#2a2a2a" }} />
+          {loginError && <p style={{ color:"#e55", fontSize:"0.8rem", margin:"-8px 0 12px" }}>Incorrect password.</p>}
+          <button onClick={tryLogin} style={btnPrimary}>Enter</button>
+        </Modal>
+      )}
+
+      {(modal==="addTopic"||modal==="editTopic") && (
+        <Modal title={modal==="editTopic"?"Edit Topic":"New Topic"} onClose={() => setModal(null)}>
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>Title</label>
+          <input style={inputStyle} placeholder="Topic title" value={formData.title||""} onChange={e=>setFormData(p=>({...p,title:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>Emoji</label>
+          <input style={{ ...inputStyle, width:"80px" }} placeholder="📌" value={formData.emoji||""} onChange={e=>setFormData(p=>({...p,emoji:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>Description</label>
+          <textarea style={textareaStyle} placeholder="Brief description..." value={formData.description||""} onChange={e=>setFormData(p=>({...p,description:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"8px" }}>Cover Image (optional)</label>
+          <ImagePicker />
+          <div style={{ display:"flex", alignItems:"center", gap:"12px", margin:"6px 0 20px", padding:"14px", background:"#141414", borderRadius:"10px", border:"1px solid #222" }}>
+            <div style={{ flex:1 }}>
+              <div style={{ fontSize:"0.85rem", color:"#f0ece4", marginBottom:"3px" }}>Lock this topic</div>
+              <div style={{ fontSize:"0.75rem", color:"#555" }}>Visible to everyone, but content requires your passcode.</div>
+            </div>
+            <button onClick={() => setFormData(p=>({...p,locked:!p.locked}))}
+              style={{ width:"44px", height:"26px", borderRadius:"13px", background:formData.locked?"#c9a84c":"#2a2a2a", border:"none", cursor:"pointer", position:"relative", transition:"background 0.2s", flexShrink:0 }}>
+              <div style={{ position:"absolute", top:"3px", left:formData.locked?"21px":"3px", width:"20px", height:"20px", borderRadius:"50%", background:"#fff", transition:"left 0.2s" }} />
+            </button>
+          </div>
+          <div style={{ display:"flex", gap:"10px" }}>
+            <button onClick={saveTopic} style={btnPrimary}><Icon name="check" size={14}/> Save</button>
+            <button onClick={() => setModal(null)} style={btnSecondary}>Cancel</button>
+          </div>
+        </Modal>
+      )}
+
+      {(modal==="addPost"||modal==="editPost") && (
+        <Modal title={modal==="editPost"?"Edit Entry":"New Entry"} onClose={() => setModal(null)}>
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>Title</label>
+          <input style={inputStyle} placeholder="Entry title" value={formData.title||""} onChange={e=>setFormData(p=>({...p,title:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>Date</label>
+          <input style={inputStyle} placeholder="e.g. 25 May 2026" value={formData.date||""} onChange={e=>setFormData(p=>({...p,date:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>Body</label>
+          <textarea style={{ ...textareaStyle, minHeight:"160px" }} placeholder="Write your entry... (double line breaks = paragraphs)" value={formData.body||""} onChange={e=>setFormData(p=>({...p,body:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"8px" }}>Image (optional)</label>
+          <ImagePicker />
+          <div style={{ display:"flex", gap:"10px", marginTop:"6px" }}>
+            <button onClick={savePost} style={btnPrimary}><Icon name="check" size={14}/> Save</button>
+            <button onClick={() => setModal(null)} style={btnSecondary}>Cancel</button>
+          </div>
+        </Modal>
+      )}
+
+      {modal==="editProfile" && (
+        <Modal title="Edit Description" onClose={() => setModal(null)}>
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>Tagline</label>
+          <input style={inputStyle} value={formData.tagline||""} onChange={e=>setFormData(p=>({...p,tagline:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>Start Date</label>
+          <input style={inputStyle} value={formData.startDate||""} onChange={e=>setFormData(p=>({...p,startDate:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>Introduction</label>
+          <p style={{ fontSize:"0.75rem", color:"#555", margin:"-4px 0 10px" }}>Double line breaks = paragraph breaks.</p>
+          <textarea style={{ ...textareaStyle, minHeight:"220px" }} value={formData.intro||""} onChange={e=>setFormData(p=>({...p,intro:e.target.value}))} />
+          <div style={{ display:"flex", gap:"10px", marginTop:"6px" }}>
+            <button onClick={saveProfile} style={btnPrimary}><Icon name="check" size={14}/> Save</button>
+            <button onClick={() => setModal(null)} style={btnSecondary}>Cancel</button>
+          </div>
+        </Modal>
+      )}
+
+      {modal==="editGoals" && (
+        <Modal title="Edit Roadmap" onClose={() => setModal(null)}>
+          <p style={{ fontSize:"0.75rem", color:"#555", margin:"0 0 16px" }}>One goal per line for each time frame.</p>
+          <label style={{ fontSize:"0.78rem", color:"#c9a84c", display:"block", marginBottom:"6px" }}>5-Year Goals</label>
+          <textarea style={{ ...textareaStyle, minHeight:"90px" }} value={formData.fiveYears||""} onChange={e=>setFormData(p=>({...p,fiveYears:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#c9a84c", display:"block", marginBottom:"6px" }}>7-Year Goals</label>
+          <textarea style={{ ...textareaStyle, minHeight:"60px" }} value={formData.sevenYears||""} onChange={e=>setFormData(p=>({...p,sevenYears:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#c9a84c", display:"block", marginBottom:"6px" }}>10-Year Goals</label>
+          <textarea style={{ ...textareaStyle, minHeight:"90px" }} value={formData.tenYears||""} onChange={e=>setFormData(p=>({...p,tenYears:e.target.value}))} />
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>Closing Words</label>
+          <p style={{ fontSize:"0.75rem", color:"#555", margin:"-4px 0 10px" }}>Double line breaks = paragraph breaks.</p>
+          <textarea style={{ ...textareaStyle, minHeight:"160px" }} value={formData.closing||""} onChange={e=>setFormData(p=>({...p,closing:e.target.value}))} />
+          <div style={{ display:"flex", gap:"10px", marginTop:"6px" }}>
+            <button onClick={saveGoals} style={btnPrimary}><Icon name="check" size={14}/> Save</button>
+            <button onClick={() => setModal(null)} style={btnSecondary}>Cancel</button>
+          </div>
+        </Modal>
+      )}
+
+      {modal==="editPasscode" && (
+        <Modal title="Change Lock Code" onClose={() => setModal(null)} maxWidth="400px">
+          <p style={{ fontSize:"0.85rem", color:"#666", marginBottom:"18px" }}>Set the 6-digit code used to unlock private topics.</p>
+          <p style={{ fontSize:"0.75rem", color:"#555", marginBottom:"6px" }}>Current code: <span style={{ color:"#c9a84c", fontFamily:"'DM Mono',monospace" }}>{numericPasscode}</span></p>
+          <label style={{ fontSize:"0.78rem", color:"#666", display:"block", marginBottom:"6px" }}>New 6-digit code</label>
+          <input style={inputStyle} type="text" inputMode="numeric" maxLength={6} placeholder="e.g. 123456"
+            value={formData.newPasscode||""}
+            onChange={e=>setFormData(p=>({...p,newPasscode:e.target.value.replace(/\D/g,"").slice(0,6)}))} />
+          {formData.newPasscode && formData.newPasscode.length!==6 && (
+            <p style={{ color:"#e55", fontSize:"0.78rem", margin:"-8px 0 12px" }}>Must be exactly 6 digits.</p>
+          )}
+          <div style={{ display:"flex", gap:"10px", marginTop:"6px" }}>
+            <button onClick={savePasscode} style={{ ...btnPrimary, opacity:formData.newPasscode?.length===6?1:0.4 }}><Icon name="check" size={14}/> Save Code</button>
+            <button onClick={() => setModal(null)} style={btnSecondary}>Cancel</button>
+          </div>
+        </Modal>
+      )}
+
+      {view==="home" && (
+        <footer style={{ borderTop:"1px solid #1a1a1a", padding:"32px 24px", textAlign:"center" }}>
+          <p style={{ fontFamily:"'DM Mono',monospace", fontSize:"0.65rem", color:"#333", letterSpacing:"0.1em" }}>
+            STARTED {data.profile.startDate.toUpperCase()} · THIS IS JUST THE BEGINNING
+          </p>
+        </footer>
+      )}
+    </div>
+  );
+}
